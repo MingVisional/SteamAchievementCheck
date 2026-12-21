@@ -205,6 +205,31 @@ class SteamClientTests(unittest.TestCase):
         self.assertEqual(len(sleeps), 2)
         self.assertGreater(sleeps[1], sleeps[0])
 
+    def test_transient_forbidden_on_player_achievements_is_retried(self):
+        url = "https://api.steampowered.com/x"
+        payload = {
+            "playerstats": {
+                "success": True,
+                "achievements": [{"apiname": "A", "achieved": 1, "unlocktime": 0}],
+            }
+        }
+        client, opener, sleeps = self.make_client(
+            [http_error(url, 403), http_error(url, 403), payload]
+        )
+        rows = client.get_player_achievements("76561198000000000", 100)
+        self.assertEqual(rows[0]["apiname"], "A")
+        self.assertEqual(len(opener.requests), 3)
+        self.assertEqual(len(sleeps), 2)
+
+        client2, opener2, sleeps2 = self.make_client(
+            [http_error(url, 403), http_error(url, 403), http_error(url, 403)]
+        )
+        with self.assertRaises(SteamAPIError) as ctx:
+            client2.get_player_achievements("76561198000000000", 101)
+        self.assertIn("403", str(ctx.exception))
+        self.assertNotIn("API Key", str(ctx.exception))
+        self.assertEqual(len(opener2.requests), 3)
+
     def test_invalid_key_fails_without_retry_and_hides_key(self):
         secret = "SUPERSECRETKEY"
         client, opener, sleeps = self.make_client(

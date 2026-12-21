@@ -7,6 +7,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = BASE_DIR / "config.local.json"
 SNAPSHOT_TTL_SECONDS = 3 * 24 * 3600
+SNAPSHOT_VERSION = 2
 
 DEFAULTS = {
     "api_key": "",
@@ -44,6 +45,7 @@ def _normalize_snapshot(value):
     if isinstance(warnings, list):
         normalized_warnings = [item for item in warnings if isinstance(item, str)]
     return {
+        "version": _to_int(value.get("version"), 1),
         "steamid": str(value.get("steamid") or ""),
         "language": str(value.get("language") or DEFAULTS["language"]),
         "games": normalized_games,

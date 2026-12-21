@@ -336,8 +336,20 @@ input:focus {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  margin: 16px 0 10px;
+  gap: 14px 20px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(27, 39, 53, 0.82), rgba(19, 28, 39, 0.86));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.16);
+}
+
+.toolbar-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .toolbar-left,
@@ -345,44 +357,62 @@ input:focus {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.update-btn {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 12px;
+  font-size: 16px;
+  letter-spacing: 0.3px;
+  box-shadow: 0 10px 24px rgba(47, 155, 232, 0.32);
+}
+
+.update-btn:disabled {
+  box-shadow: none;
 }
 
 .last-updated {
-  color: var(--muted);
-  font-size: 12px;
+  padding: 10px 16px;
+  border: 1px solid rgba(95, 184, 245, 0.28);
+  border-radius: 11px;
+  color: #d8ecfc;
+  background: rgba(95, 184, 245, 0.10);
+  font-size: 15px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .search-wrap {
-  width: 250px;
+  width: 270px;
   max-width: 100%;
 }
 
 .search-wrap input {
-  height: 36px;
+  height: 40px;
 }
 
 .checkbox-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: #c2cfdd;
-  font-size: 13px;
+  gap: 7px;
+  color: #c9d7e5;
+  font-size: 14px;
   user-select: none;
   cursor: pointer;
 }
 
 .checkbox-label input {
   accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .status-text {
-  color: var(--muted);
-  font-size: 12px;
+  color: #a9b9ca;
+  font-size: 13px;
 }
 
 .warning-box {
@@ -396,46 +426,87 @@ input:focus {
 }
 
 .summary-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 26px;
-  margin-bottom: 10px;
-  padding: 10px 14px;
-  border: 1px solid var(--border-soft);
-  border-radius: 12px;
-  background: rgba(17, 26, 36, 0.72);
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.15fr 1.5fr;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
-.summary-item {
+.summary-card {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(27, 39, 53, 0.92), rgba(19, 28, 39, 0.94));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+
+.summary-card-full {
+  border-color: rgba(229, 179, 90, 0.30);
+  background: linear-gradient(180deg, rgba(68, 53, 26, 0.55), rgba(23, 28, 35, 0.94));
+}
+
+.summary-card-base {
+  border-color: rgba(95, 184, 245, 0.26);
 }
 
 .summary-label {
-  color: var(--muted);
-  font-size: 12px;
+  color: #9fb1c4;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
 }
 
 .summary-value {
-  color: #d9e6f4;
-  font-size: 13px;
-  font-weight: 600;
+  color: #f3f8ff;
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 
-.summary-progress {
-  flex: 1 1 260px;
-  align-items: center;
+.summary-card-full .summary-value {
+  color: #ffdf9e;
+}
+
+.summary-card-base .summary-value {
+  color: #b8dcff;
+}
+
+.summary-value-text {
+  font-size: 26px;
+}
+
+.summary-sub {
+  color: #7f92a7;
+  font-size: 12px;
+}
+
+.summary-card-progress {
+  justify-content: space-between;
+}
+
+.summary-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 10px;
 }
 
-.summary-progress .progress-track {
-  flex: 1 1 auto;
-  min-width: 120px;
-  height: 7px;
+.summary-percent {
+  color: #eaf4ff;
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-track {
+  height: 10px;
+  margin: 4px 0 2px;
 }
 
 .table-wrap {
@@ -510,6 +581,40 @@ input:focus {
 
 .col-achievements {
   width: 360px;
+}
+
+.achievement-th {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.achievement-sort-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sort-btn-sub {
+  padding: 2px 7px;
+  border: 1px solid rgba(95, 184, 245, 0.25);
+  border-radius: 6px;
+  background: rgba(95, 184, 245, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sort-btn-sub:hover {
+  color: #dceaf8;
+  border-color: rgba(95, 184, 245, 0.42);
+  background: rgba(95, 184, 245, 0.15);
+}
+
+.sort-btn-sub.active {
+  color: var(--accent);
+  border-color: rgba(95, 184, 245, 0.50);
+  background: rgba(95, 184, 245, 0.15);
 }
 
 .sort-btn {
@@ -733,6 +838,49 @@ input:focus {
 .achievement-cell {
   display: grid;
   gap: 9px;
+}
+
+.full-time-list {
+  display: grid;
+  gap: 5px;
+}
+
+.full-time-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.full-overall {
+  color: #ffe1a0;
+  border: 1px solid rgba(229, 179, 90, 0.36);
+  background: linear-gradient(90deg, rgba(229, 179, 90, 0.18), rgba(229, 179, 90, 0.05));
+}
+
+.full-base {
+  color: #e6edf5;
+  border: 1px solid rgba(196, 211, 227, 0.42);
+  background: linear-gradient(90deg, rgba(196, 211, 227, 0.22), rgba(196, 211, 227, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.full-tag {
+  font-weight: 700;
+}
+
+.full-time-label {
+  opacity: 0.72;
+}
+
+.full-time-value {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .base-block {
@@ -991,6 +1139,16 @@ input:focus {
   text-align: center;
 }
 
+@media (max-width: 1180px) {
+  .summary-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summary-card-progress {
+    grid-column: span 2;
+  }
+}
+
 @media (max-width: 900px) {
   .page {
     padding: 16px 12px 28px;
@@ -1009,10 +1167,23 @@ input:focus {
     font-size: 12px;
   }
 
+  .summary-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary-card-progress {
+    grid-column: 1 / -1;
+  }
+
+  .summary-value {
+    font-size: 28px;
+  }
+
   .search-wrap {
     width: 100%;
   }
 
+  .toolbar-update,
   .toolbar-left {
     width: 100%;
   }

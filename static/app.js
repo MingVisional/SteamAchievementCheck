@@ -144,6 +144,31 @@
     );
   }
 
+  function formatFullTime(seconds) {
+    const value = Number(seconds) || 0;
+    if (value <= 0) {
+      return "时间未知";
+    }
+    const date = new Date(value * 1000);
+    if (Number.isNaN(date.getTime())) {
+      return "时间未知";
+    }
+    const pad = function (part) {
+      return String(part).padStart(2, "0");
+    };
+    return (
+      date.getFullYear() +
+      "-" +
+      pad(date.getMonth() + 1) +
+      "-" +
+      pad(date.getDate()) +
+      " " +
+      pad(date.getHours()) +
+      ":" +
+      pad(date.getMinutes())
+    );
+  }
+
   function updateLastUpdated() {
     const text = formatTimestamp(state.updatedAt);
     els.lastUpdated.textContent = "上次更新：" + (text || "暂无");
@@ -224,6 +249,32 @@
     if (key === "overall_percent") {
       return detail.has_achievements ? detail.overall.percent : null;
     }
+    if (key === "base_progress") {
+      if (!detail.has_achievements || !detail.base || !(Number(detail.base.total) > 0)) {
+        return null;
+      }
+      return Number(detail.base.percent) || 0;
+    }
+    if (key === "full_time") {
+      if (!detail.has_achievements) {
+        return null;
+      }
+      const overall = detail.overall || {};
+      const base = detail.base || {};
+      const overallTotal = Number(overall.total) || 0;
+      const overallCompleted = Number(overall.completed) || 0;
+      const baseTotal = Number(base.total) || 0;
+      const baseCompleted = Number(base.completed) || 0;
+      const overallFull = overallTotal > 0 && overallCompleted >= overallTotal;
+      const baseFull = baseTotal > 0 && baseCompleted >= baseTotal;
+      let time = 0;
+      if (overallFull) {
+        time = Number(overall.full_time) || Number(base.full_time) || 0;
+      } else if (baseFull) {
+        time = Number(base.full_time) || 0;
+      }
+      return time > 0 ? time : null;
+    }
     return null;
   }
 
@@ -257,6 +308,13 @@
     }
     if (aValue !== bValue) {
       return state.sortDir === "desc" ? bValue - aValue : aValue - bValue;
+    }
+    if (key === "base_progress") {
+      const aCompleted = Number(a.detail.base.completed) || 0;
+      const bCompleted = Number(b.detail.base.completed) || 0;
+      if (aCompleted !== bCompleted) {
+        return state.sortDir === "desc" ? bCompleted - aCompleted : aCompleted - bCompleted;
+      }
     }
     return collator.compare(displayName(a), displayName(b)) || a.appid - b.appid;
   }
@@ -439,6 +497,40 @@
     );
   }
 
+  function renderFullTimeRows(detail) {
+    const overall = detail.overall || {};
+    const base = detail.base || {};
+    const dlcGroups = detail.dlc_groups || [];
+    const overallTotal = Number(overall.total) || 0;
+    const overallCompleted = Number(overall.completed) || 0;
+    const baseTotal = Number(base.total) || 0;
+    const baseCompleted = Number(base.completed) || 0;
+    const overallFull = overallTotal > 0 && overallCompleted >= overallTotal;
+    const baseFull = baseTotal > 0 && baseCompleted >= baseTotal;
+    if (!overallFull && !baseFull) {
+      return "";
+    }
+    const rows = [];
+    if (overallFull) {
+      const combinedLabel = baseFull && dlcGroups.length === 0;
+      rows.push(
+        '<div class="full-time-row full-overall" title="以该游戏最新解锁的成就时间计算"><span class="full-tag">' +
+          (combinedLabel ? "全成就 / 本体全成就" : "全成就") +
+          '</span><span class="full-time-label">时间</span><span class="full-time-value">' +
+          escapeHtml(formatFullTime(overall.full_time)) +
+          "</span></div>"
+      );
+    }
+    if (baseFull && (!overallFull || dlcGroups.length > 0)) {
+      rows.push(
+        '<div class="full-time-row full-base" title="仅按本体成就的最新解锁时间计算，不包含 DLC 成就"><span class="full-tag">本体全成就</span><span class="full-time-label">时间</span><span class="full-time-value">' +
+          escapeHtml(formatFullTime(base.full_time)) +
+          "</span></div>"
+      );
+    }
+    return '<div class="full-time-list">' + rows.join("") + "</div>";
+  }
+
   function renderAchievementsCell(row) {
     if (!row.detail && !row.error) {
       return renderLoadingCell();
@@ -452,6 +544,7 @@
     }
     return (
       '<div class="achievement-cell">' +
+      renderFullTimeRows(detail) +
       '<div class="base-block">' +
       renderBaseBlock(detail) +
       "</div>" +
@@ -781,10 +874,10 @@
     if (!state.pendingSave || state.listLoading || state.loadingDetails) {
       return;
     }
-    const errors = state.games.filter(function (row) {
-      return !row.hidden && row.error;
+    const unfinished = state.games.filter(function (row) {
+      return !row.hidden && !row.detail && !row.error;
     });
-    if (errors.length) {
+    if (unfinished.length) {
       return;
     }
     const runId = state.runId;
@@ -847,19 +940,36 @@
       state.pendingSave = !!result.pending;
       state.fromSnapshot = !!result.from_snapshot;
       state.games = (result.games || []).map(function (item) {
-        const detail = item.detail || null;
+        const rawDetail = item.detail || null;
+        let detail = rawDetail;
+        let error = null;
+        if (rawDetail && rawDetail.status === "error") {
+          detail = null;
+          error =
+            (rawDetail.errors && rawDetail.errors.join("；")) ||
+            (rawDetail.warnings && rawDetail.warnings.join("；")) ||
+            "加载失败";
+        }
         const hidden = !!(detail && detail.is_game === false);
+        const sourceList =
+          detail && detail.sources && detail.sources.length
+            ? detail.sources
+            : rawDetail && rawDetail.sources && rawDetail.sources.length
+              ? rawDetail.sources
+              : item.sources || [];
         return {
           appid: item.appid,
-          name: item.name || (detail && detail.name) || "",
+          name: item.name || (rawDetail && rawDetail.name) || "",
           playtime_forever: Number(item.playtime_forever) || 0,
-          sources:
-            (detail && detail.sources && detail.sources.length ? detail.sources : item.sources) || [],
-          is_owned: item.is_owned !== undefined ? !!item.is_owned : !!(detail && detail.is_owned),
+          sources: sourceList,
+          is_owned:
+            item.is_owned !== undefined
+              ? !!item.is_owned
+              : !!(rawDetail && rawDetail.is_owned),
           has_community_visible_stats: item.has_community_visible_stats,
           detail: detail,
           loading: false,
-          error: null,
+          error: error,
           hidden: hidden,
         };
       });
@@ -872,7 +982,7 @@
       updateWarnings();
       renderTable();
       const needDetails = state.games.filter(function (row) {
-        return !row.hidden && !row.detail;
+        return !row.hidden && !row.detail && !row.error;
       });
       if (needDetails.length) {
         await loadDetailQueue(needDetails, runId, force);

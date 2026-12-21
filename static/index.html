@@ -53,10 +53,45 @@
       </div>
     </section>
 
+    <section class="summary-bar">
+      <div class="summary-card">
+        <span class="summary-label">显示游戏</span>
+        <span id="summaryGames" class="summary-value">0</span>
+        <span class="summary-sub">当前列表游戏数</span>
+      </div>
+      <div class="summary-card summary-card-full">
+        <span class="summary-label" title="本体与全部 DLC 成就均已完成">全成就游戏</span>
+        <span id="summaryFull" class="summary-value">0</span>
+        <span class="summary-sub">本体 + DLC 全部完成</span>
+      </div>
+      <div class="summary-card summary-card-base">
+        <span class="summary-label" title="本体成就全部完成，不要求 DLC 成就">本体全成就</span>
+        <span id="summaryBaseFull" class="summary-value">0</span>
+        <span class="summary-sub">本体成就全部完成</span>
+      </div>
+      <div class="summary-card summary-card-ach">
+        <span class="summary-label">已统计成就</span>
+        <span id="summaryAch" class="summary-value summary-value-text">—</span>
+        <span class="summary-sub">已完成 / 总数</span>
+      </div>
+      <div class="summary-card summary-card-progress">
+        <div class="summary-progress-head">
+          <span class="summary-label">总完成率</span>
+          <span id="summaryPercent" class="summary-percent">—</span>
+        </div>
+        <div class="progress-track summary-track">
+          <div id="summaryProgress" class="progress-fill" style="width:0%"></div>
+        </div>
+        <span class="summary-sub">本体 + 全部 DLC</span>
+      </div>
+    </section>
+
     <section class="toolbar">
-      <div class="toolbar-left">
-        <button id="refreshBtn" class="btn ghost" type="button" title="忽略本地存档，重新从 Steam 获取全部数据">手动更新</button>
+      <div class="toolbar-update">
+        <button id="refreshBtn" class="btn primary update-btn" type="button" title="忽略本地存档，重新从 Steam 获取全部数据">手动更新</button>
         <span id="lastUpdated" class="last-updated">上次更新：暂无</span>
+      </div>
+      <div class="toolbar-left">
         <div class="search-wrap">
           <input id="searchInput" type="search" placeholder="搜索游戏名或 AppID" autocomplete="off">
         </div>
@@ -70,31 +105,6 @@
 
     <div id="warningBox" class="warning-box" hidden></div>
 
-    <div class="summary-bar">
-      <div class="summary-item">
-        <span class="summary-label">显示游戏</span>
-        <span id="summaryGames" class="summary-value">0</span>
-      </div>
-      <div class="summary-item">
-        <span class="summary-label" title="本体与全部 DLC 成就均已完成">全成就游戏</span>
-        <span id="summaryFull" class="summary-value">0</span>
-      </div>
-      <div class="summary-item">
-        <span class="summary-label" title="本体成就全部完成，不要求 DLC 成就">本体全成就</span>
-        <span id="summaryBaseFull" class="summary-value">0</span>
-      </div>
-      <div class="summary-item">
-        <span class="summary-label">已统计成就</span>
-        <span id="summaryAch" class="summary-value">—</span>
-      </div>
-      <div class="summary-item summary-progress">
-        <div class="progress-track">
-          <div id="summaryProgress" class="progress-fill" style="width:0%"></div>
-        </div>
-        <span id="summaryPercent" class="summary-value">—</span>
-      </div>
-    </div>
-
     <div class="table-wrap">
       <table class="games-table" id="gamesTable">
         <thead>
@@ -104,7 +114,15 @@
             <th class="col-time"><button type="button" class="sort-btn" data-sort="playtime">游玩时长 <span class="sort-arrow"></span></button></th>
             <th class="col-count"><button type="button" class="sort-btn" data-sort="overall_completed" title="本体与所有 DLC 的已完成成就总数">完成总数 <span class="sort-arrow"></span></button></th>
             <th class="col-rate"><button type="button" class="sort-btn" data-sort="overall_percent" title="本体与所有 DLC 全部成就的完成率">总完成率 <span class="sort-arrow"></span></button></th>
-            <th class="col-achievements">成就完成情况（本体 / DLC）</th>
+            <th class="col-achievements">
+              <div class="achievement-th">
+                <span>成就完成情况（本体 / DLC）</span>
+                <div class="achievement-sort-btns">
+                  <button type="button" class="sort-btn sort-btn-sub" data-sort="base_progress" title="按本体成就完成率排序；DLC 成就不参与计算，会跟随游戏行一起排列">按本体进度 <span class="sort-arrow"></span></button>
+                  <button type="button" class="sort-btn sort-btn-sub" data-sort="full_time" title="按全成就时间排序（本体全成就或本体 + DLC 全成就的最新解锁时间），最新完成的排在前面">按全成就时间 <span class="sort-arrow"></span></button>
+                </div>
+              </div>
+            </th>
           </tr>
         </thead>
         <tbody id="gamesBody"></tbody>

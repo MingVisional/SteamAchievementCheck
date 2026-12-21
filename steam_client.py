@@ -144,7 +144,16 @@ class SteamClient:
         if self.cache is not None:
             self.cache.set(key, data)
 
-    def _request_json(self, url, params, limiter, attempts=3, base_backoff=0.8, key_auth=True):
+    def _request_json(
+        self,
+        url,
+        params,
+        limiter,
+        attempts=3,
+        base_backoff=0.8,
+        key_auth=True,
+        retry_forbidden=False,
+    ):
         query = urllib.parse.urlencode(params)
         full_url = f"{url}?{query}" if query else url
         last_error = None
@@ -166,7 +175,14 @@ class SteamClient:
                     exc.read()
                 except Exception:
                     pass
-                if status in (401, 403):
+                if status == 401:
+                    if key_auth:
+                        raise SteamAPIError(
+                            "Steam API Key 无效或没有权限，请检查 API Key 是否正确",
+                            status=status,
+                        )
+                    raise SteamAPIError(f"Steam 商店接口拒绝访问（HTTP {status}）", status=status)
+                if status == 403 and not retry_forbidden:
                     if key_auth:
                         raise SteamAPIError(
                             "Steam API Key 无效或没有权限，请检查 API Key 是否正确",
@@ -175,7 +191,13 @@ class SteamClient:
                     raise SteamAPIError(f"Steam 商店接口拒绝访问（HTTP {status}）", status=status)
                 if status == 404:
                     raise SteamAPIError("Steam 接口不存在或暂不可用（HTTP 404）", status=404)
-                if status == 429:
+                if status == 403:
+                    last_error = SteamAPIError(
+                        "Steam 接口暂时拒绝访问（HTTP 403），可能请求过于频繁，请稍后重试",
+                        status=403,
+                        retryable=True,
+                    )
+                elif status == 429:
                     last_error = SteamAPIError("Steam 接口请求过于频繁，请稍后重试", status=429, retryable=True)
                 elif status >= 500:
                     last_error = SteamAPIError(f"Steam 服务暂时不可用（HTTP {status}）", status=status, retryable=True)
@@ -207,12 +229,17 @@ class SteamClient:
             return payload
         raise last_error or SteamAPIError("Steam 接口请求失败")
 
-    def _api(self, interface, method, version, params, limiter=None):
+    def _api(self, interface, method, version, params, limiter=None, retry_forbidden=False):
         url = f"{API_BASE}/{interface}/{method}/v{version}/"
         full_params = dict(params)
         full_params["key"] = self.api_key
         full_params.setdefault("format", "json")
-        return self._request_json(url, full_params, limiter or self._api_limiter)
+        return self._request_json(
+            url,
+            full_params,
+            limiter or self._api_limiter,
+            retry_forbidden=retry_forbidden,
+        )
 
     def resolve_steamid(self, value):
         steamid, vanity = _parse_steamid_input(value)
@@ -365,6 +392,7 @@ class SteamClient:
                 "GetGameAchievements",
                 1,
                 {"appid": int(appid), "language": lang},
+                retry_forbidden=True,
             )
             response = payload.get("response")
             return response if isinstance(response, dict) else {}
@@ -386,6 +414,7 @@ class SteamClient:
                 "GetSchemaForGame",
                 2,
                 {"appid": int(appid), "l": lang},
+                retry_forbidden=True,
             )
             game = payload.get("game")
             if not isinstance(game, dict):
@@ -413,6 +442,7 @@ class SteamClient:
                 "GetPlayerAchievements",
                 1,
                 {"steamid": steamid, "appid": int(appid), "l": lang},
+                retry_forbidden=True,
             )
             playerstats = payload.get("playerstats")
             if not isinstance(playerstats, dict):
@@ -452,6 +482,7 @@ class SteamClient:
                 "GetUserAchievements",
                 1,
                 {"steamid": steamid, "appid": int(appid)},
+                retry_forbidden=True,
             )
             response = payload.get("response")
             return response if isinstance(response, dict) else {}
@@ -476,6 +507,7 @@ class SteamClient:
                 attempts=2,
                 base_backoff=0.6,
                 key_auth=False,
+                retry_forbidden=True,
             )
             entry = payload.get(str(appid))
             if not isinstance(entry, dict) or not entry.get("success"):

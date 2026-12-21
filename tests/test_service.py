@@ -198,7 +198,10 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(by_name["DLC One"]["total"], 2)
         self.assertEqual(by_name["DLC Two"]["completed"], 1)
         self.assertEqual(by_name["DLC Three"]["completed"], 0)
-        self.assertEqual(progress["overall"], {"total": 9, "completed": 3, "percent": 33.3})
+        self.assertEqual(
+            progress["overall"],
+            {"total": 9, "completed": 3, "percent": 33.3, "full_time": 0},
+        )
 
     def test_unlock_by_internal_key(self):
         meta = make_meta(
@@ -210,6 +213,69 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(progress["base"]["total"], 2)
         self.assertEqual(progress["base"]["completed"], 1)
         self.assertEqual(progress["overall"]["percent"], 50.0)
+
+    def test_full_achievement_times_use_latest_unlock_time(self):
+        meta = make_meta(
+            [
+                ach("a1"),
+                ach("a2"),
+                ach("b1", 1),
+                ach("b2", 1),
+                ach("c1", 2),
+                ach("c2", 2),
+            ],
+            [
+                group(0, "", 0, 0),
+                group(1, "DLC One", 111, 1),
+                group(2, "DLC Two", 222, 2),
+            ],
+        )
+        unlock = {
+            "mode": "name",
+            "values": {
+                "a1": {"achieved": True, "unlocktime": 100},
+                "a2": {"achieved": True, "unlocktime": 300},
+                "b1": {"achieved": True, "unlocktime": 200},
+                "b2": {"achieved": True, "unlocktime": 500},
+                "c1": {"achieved": True, "unlocktime": 600},
+                "c2": {"achieved": False, "unlocktime": 0},
+            },
+        }
+        progress = build_game_progress(meta, unlock, {})
+        self.assertEqual(progress["base"]["full_time"], 300)
+        self.assertEqual(progress["dlc_groups"][0]["full_time"], 500)
+        self.assertEqual(progress["dlc_groups"][1]["full_time"], 0)
+        self.assertEqual(progress["overall"]["full_time"], 0)
+
+        unlock["values"]["c2"] = {"achieved": True, "unlocktime": 700}
+        completed = build_game_progress(meta, unlock, {})
+        self.assertEqual(completed["base"]["full_time"], 300)
+        self.assertEqual(completed["dlc_groups"][1]["full_time"], 700)
+        self.assertEqual(completed["overall"]["full_time"], 700)
+
+    def test_unknown_group_does_not_contaminate_base_full_time(self):
+        meta = make_meta(
+            [ach("a1"), ach("a2"), ach("dlc_unknown", 5)],
+            [group(0, "", 0, 0)],
+        )
+        unlock = {
+            "mode": "name",
+            "values": {
+                "a1": {"achieved": True, "unlocktime": 100},
+                "a2": {"achieved": True, "unlocktime": 300},
+                "dlc_unknown": {"achieved": True, "unlocktime": 900},
+            },
+        }
+        progress = build_game_progress(meta, unlock, {})
+        self.assertEqual(progress["base"]["total"], 2)
+        self.assertEqual(progress["base"]["completed"], 2)
+        self.assertEqual(progress["base"]["full_time"], 300)
+        self.assertEqual(len(progress["dlc_groups"]), 1)
+        extra = progress["dlc_groups"][0]
+        self.assertEqual(extra["groupid"], 5)
+        self.assertEqual(extra["name"], "扩展内容 5")
+        self.assertEqual(extra["full_time"], 900)
+        self.assertEqual(progress["overall"]["full_time"], 900)
 
     def test_ownership_inference_variants(self):
         context = {
@@ -335,8 +401,8 @@ class ServiceDetailTests(unittest.TestCase):
         )
         players = {
             10: [
-                {"apiname": "a1", "achieved": True, "unlocktime": 0},
-                {"apiname": "b1", "achieved": True, "unlocktime": 0},
+                {"apiname": "a1", "achieved": True, "unlocktime": 100},
+                {"apiname": "b1", "achieved": True, "unlocktime": 200},
                 {"apiname": "c1", "achieved": False, "unlocktime": 0},
             ]
         }
@@ -352,10 +418,14 @@ class ServiceDetailTests(unittest.TestCase):
         self.assertTrue(detail["has_achievements"])
         self.assertEqual(detail["base"]["total"], 1)
         self.assertEqual(detail["base"]["completed"], 1)
+        self.assertEqual(detail["base"]["full_time"], 100)
         self.assertEqual(len(detail["dlc_groups"]), 2)
         self.assertEqual(detail["dlc_groups"][0]["ownership"]["status"], "played")
         self.assertEqual(detail["dlc_groups"][1]["ownership"]["status"], "family_local")
-        self.assertEqual(detail["overall"], {"total": 3, "completed": 2, "percent": 66.7})
+        self.assertEqual(
+            detail["overall"],
+            {"total": 3, "completed": 2, "percent": 66.7, "full_time": 0},
+        )
         self.assertEqual(detail["name"], "Game")
         self.assertIn("header.jpg", detail["header_image"])
         self.assertEqual(detail["sources"], ["owned"])
@@ -397,8 +467,8 @@ class ServiceDetailTests(unittest.TestCase):
             users={
                 10: {
                     "achievements": [
-                        {"internal_key": 1, "unlocked": True},
-                        {"internal_key": 2, "unlocked": False},
+                        {"internal_key": 1, "unlocked": True, "unlock_time": 111},
+                        {"internal_key": 2, "unlocked": True, "unlock_time": 222},
                     ]
                 }
             },
@@ -406,7 +476,9 @@ class ServiceDetailTests(unittest.TestCase):
         detail = service.get_game_detail(ME, 10)
         self.assertEqual(detail["status"], "ok")
         self.assertTrue(detail["has_achievements"])
-        self.assertEqual(detail["base"]["completed"], 1)
+        self.assertEqual(detail["base"]["completed"], 2)
+        self.assertEqual(detail["base"]["full_time"], 222)
+        self.assertEqual(detail["overall"]["full_time"], 222)
         self.assertTrue(any("新接口" in warning for warning in detail["warnings"]))
 
     def test_unlock_partial_classic_uses_new_api_for_more_complete_data(self):

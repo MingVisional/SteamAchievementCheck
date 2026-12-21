@@ -18,16 +18,42 @@ from config import (
     ConfigError,
     DEFAULT_CONFIG_PATH,
     SNAPSHOT_TTL_SECONDS,
+    SNAPSHOT_VERSION,
     load_state,
     public_config,
     save_state,
 )
-from service import Service
+from service import HEADER_IMAGE_BASE, Service
 from steam_client import SteamAPIError, SteamClient
 from steam_local import scan_local_steam
 
 STATIC_DIR = BASE_DIR / "static"
 MAX_BODY_BYTES = 8192
+
+
+def _make_error_detail(appid, info, message):
+    info = info if isinstance(info, dict) else {}
+    appid = int(appid)
+    sources = info.get("sources")
+    if not isinstance(sources, list):
+        sources = []
+    return {
+        "appid": appid,
+        "name": str(info.get("name") or ""),
+        "header_image": HEADER_IMAGE_BASE.format(appid=appid),
+        "sources": list(sources),
+        "playtime_forever": int(info.get("playtime_forever") or 0),
+        "is_game": True,
+        "is_owned": bool(info.get("is_owned")),
+        "has_achievements": False,
+        "base": {"groupid": 0, "name": "本体", "dlc_appid": 0, "total": 0, "completed": 0, "percent": 0.0, "full_time": 0},
+        "dlc_groups": [],
+        "overall": {"total": 0, "completed": 0, "percent": 0.0, "full_time": 0},
+        "status": "error",
+        "errors": [message],
+        "warnings": [],
+        "fetched_at": int(time.time()),
+    }
 
 
 class AppState:
@@ -58,6 +84,8 @@ class AppState:
             return False
         language = self.config.get("language") or "schinese"
         if (self.snapshot.get("language") or "schinese") != language:
+            return False
+        if int(self.snapshot.get("version") or 1) != SNAPSHOT_VERSION:
             return False
         age = (time.time() if now is None else now) - float(self.updated_at)
         return 0 <= age <= SNAPSHOT_TTL_SECONDS
@@ -168,6 +196,30 @@ class AppState:
             "counts": result.get("counts") or self._counts_for_rows(game_rows),
         }
 
+    def _update_snapshot_detail(self, steamid, appid, detail):
+        if not isinstance(self.snapshot, dict):
+            return False
+        if str(self.snapshot.get("steamid") or "") != str(steamid):
+            return False
+        for game in self.snapshot.get("games") or []:
+            try:
+                game_appid = int(game.get("appid"))
+            except (TypeError, ValueError):
+                continue
+            if game_appid != appid:
+                continue
+            game["detail"] = detail
+            if detail.get("name"):
+                game["name"] = detail["name"]
+            if isinstance(detail.get("sources"), list) and detail["sources"]:
+                game["sources"] = detail["sources"]
+            if detail.get("playtime_forever") is not None:
+                game["playtime_forever"] = int(detail.get("playtime_forever") or 0)
+            if detail.get("is_owned") is not None:
+                game["is_owned"] = bool(detail.get("is_owned"))
+            return True
+        return False
+
     def get_game_detail(self, steamid, appid, force=False):
         steamid = str(steamid or "").strip()
         if not str(self.config.get("api_key") or "").strip():
@@ -175,7 +227,8 @@ class AppState:
         appid = int(appid)
         with self._lock:
             pending = self._pending.get(steamid)
-            if pending is None and not force and self._snapshot_fresh(steamid):
+            snapshot_fresh = self._snapshot_fresh(steamid)
+            if pending is None and not force and snapshot_fresh:
                 for game in (self.snapshot or {}).get("games") or []:
                     try:
                         game_appid = int(game.get("appid"))
@@ -185,11 +238,14 @@ class AppState:
                         return game["detail"]
         service = self.get_service()
         detail = service.get_game_detail(steamid, appid, force=force)
-        if pending is not None:
-            with self._lock:
+        with self._lock:
+            if pending is not None:
                 current_pending = self._pending.get(steamid)
-                if current_pending is not None and detail.get("status") != "error":
+                if current_pending is not None:
                     current_pending["details"][appid] = detail
+            elif snapshot_fresh and detail.get("status") != "error":
+                if self._update_snapshot_detail(steamid, appid, detail):
+                    self._save_state()
         return detail
 
     def complete_snapshot(self, steamid):
@@ -205,25 +261,20 @@ class AppState:
                 }
             games = pending.get("games") or []
             details = pending.get("details") or {}
-            missing = 0
+            incomplete = 0
+            rows = []
             for game in games:
                 try:
                     game_appid = int(game.get("appid"))
                 except (TypeError, ValueError):
-                    missing += 1
+                    incomplete += 1
                     continue
-                if game_appid not in details:
-                    missing += 1
-            if missing:
-                return {
-                    "saved": False,
-                    "missing": missing,
-                    "updated_at": int(self.updated_at or 0),
-                }
-            rows = []
-            for game in games:
-                game_appid = int(game.get("appid"))
-                detail = details[game_appid]
+                detail = details.get(game_appid)
+                if not isinstance(detail, dict):
+                    detail = _make_error_detail(
+                        game_appid, game, "本次更新未能读取该游戏的详情，可在列表中点击重试"
+                    )
+                    incomplete += 1
                 if detail.get("is_game") is False:
                     continue
                 row = dict(game)
@@ -240,6 +291,7 @@ class AppState:
                 rows.append(row)
             now = int(time.time())
             self.snapshot = {
+                "version": SNAPSHOT_VERSION,
                 "steamid": steamid,
                 "language": self.config.get("language") or "schinese",
                 "games": rows,
@@ -251,6 +303,7 @@ class AppState:
             return {
                 "saved": True,
                 "missing": 0,
+                "incomplete": incomplete,
                 "updated_at": now,
                 "count": len(rows),
             }

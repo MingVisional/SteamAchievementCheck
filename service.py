@@ -130,19 +130,24 @@ def _key_value(value):
         return str(value)
 
 
-def _is_unlocked(achievement, unlock):
+def _unlock_entry(achievement, unlock):
     if not unlock:
-        return False
+        return {"achieved": False, "unlocktime": 0}
     mode = unlock.get("mode")
     values = unlock.get("values") or {}
+    raw = None
     if mode == "name":
-        return bool(values.get(str(achievement.get("internal_name") or ""), False))
-    if mode == "key":
+        raw = values.get(str(achievement.get("internal_name") or ""))
+    elif mode == "key":
         key = _key_value(achievement.get("internal_key"))
-        if key is None:
-            return False
-        return bool(values.get(key, False))
-    return False
+        if key is not None:
+            raw = values.get(key)
+    if isinstance(raw, dict):
+        return {
+            "achieved": bool(raw.get("achieved")),
+            "unlocktime": _int(raw.get("unlocktime"), 0),
+        }
+    return {"achieved": bool(raw), "unlocktime": 0}
 
 
 def infer_dlc_ownership(dlc_appid, completed, context):
@@ -211,7 +216,9 @@ def build_game_progress(meta, unlock, context):
             "order": 0,
         }
 
-    counts = {groupid: {"total": 0, "completed": 0} for groupid in group_meta}
+    counts = {groupid: {"total": 0, "completed": 0, "latest_unlock": 0} for groupid in group_meta}
+    overall_latest_unlock = 0
+    base_latest_unlock = 0
     for achievement in meta.get("achievements") or []:
         if achievement.get("archived"):
             continue
@@ -219,12 +226,29 @@ def build_game_progress(meta, unlock, context):
         if groupid not in counts:
             if groupid in excluded:
                 continue
-            groupid = 0
+            group_meta[groupid] = {
+                "groupid": groupid,
+                "localized_name": f"扩展内容 {groupid}",
+                "dlc_appid": 0,
+                "order": 9999,
+            }
+            counts[groupid] = {"total": 0, "completed": 0, "latest_unlock": 0}
         counts[groupid]["total"] += 1
-        if _is_unlocked(achievement, unlock):
+        entry = _unlock_entry(achievement, unlock)
+        if entry["achieved"]:
             counts[groupid]["completed"] += 1
+            unlock_time = _int(entry.get("unlocktime"), 0)
+            if unlock_time > counts[groupid]["latest_unlock"]:
+                counts[groupid]["latest_unlock"] = unlock_time
+            if groupid == 0 and unlock_time > base_latest_unlock:
+                base_latest_unlock = unlock_time
+            if unlock_time > overall_latest_unlock:
+                overall_latest_unlock = unlock_time
 
     base_counts = counts[0]
+    base_full_time = 0
+    if base_counts["total"] > 0 and base_counts["completed"] >= base_counts["total"]:
+        base_full_time = base_latest_unlock
     base = {
         "groupid": 0,
         "name": "本体",
@@ -232,6 +256,7 @@ def build_game_progress(meta, unlock, context):
         "total": base_counts["total"],
         "completed": base_counts["completed"],
         "percent": _percent(base_counts["completed"], base_counts["total"]),
+        "full_time": base_full_time,
     }
 
     dlc_items = []
@@ -246,6 +271,9 @@ def build_game_progress(meta, unlock, context):
         if not name:
             name = f"DLC {dlc_appid}" if dlc_appid else f"扩展内容 {groupid}"
         ownership = infer_dlc_ownership(dlc_appid, group_counts["completed"], context)
+        dlc_full_time = 0
+        if group_counts["total"] > 0 and group_counts["completed"] >= group_counts["total"]:
+            dlc_full_time = group_counts["latest_unlock"]
         dlc_items.append(
             {
                 "groupid": groupid,
@@ -254,6 +282,7 @@ def build_game_progress(meta, unlock, context):
                 "total": group_counts["total"],
                 "completed": group_counts["completed"],
                 "percent": _percent(group_counts["completed"], group_counts["total"]),
+                "full_time": dlc_full_time,
                 "ownership": ownership,
                 "_order": _int(group.get("order"), 0),
             }
@@ -264,10 +293,14 @@ def build_game_progress(meta, unlock, context):
 
     overall_total = base["total"] + sum(item["total"] for item in dlc_items)
     overall_completed = base["completed"] + sum(item["completed"] for item in dlc_items)
+    overall_full_time = 0
+    if overall_total > 0 and overall_completed >= overall_total:
+        overall_full_time = overall_latest_unlock
     overall = {
         "total": overall_total,
         "completed": overall_completed,
         "percent": _percent(overall_completed, overall_total),
+        "full_time": overall_full_time,
     }
     return {"base": base, "dlc_groups": dlc_items, "overall": overall}
 
@@ -514,7 +547,10 @@ class Service:
             classic_error = exc
         else:
             by_name = {
-                str(row.get("apiname")): bool(row.get("achieved"))
+                str(row.get("apiname")): {
+                    "achieved": bool(row.get("achieved")),
+                    "unlocktime": _int(row.get("unlocktime"), 0),
+                }
                 for row in rows
                 if row.get("apiname")
             }
@@ -540,7 +576,12 @@ class Service:
                 for row in rows:
                     if not isinstance(row, dict) or row.get("internal_key") is None:
                         continue
-                    by_key[_key_value(row.get("internal_key"))] = bool(row.get("unlocked"))
+                    by_key[_key_value(row.get("internal_key"))] = {
+                        "achieved": bool(row.get("unlocked")),
+                        "unlocktime": _int(
+                            row.get("unlock_time", row.get("unlocktime")), 0
+                        ),
+                    }
             new_matched = len(keys & set(by_key)) if keys else 0
             if by_key and new_matched > 0 and (
                 classic_map is None or new_matched > classic_matched
@@ -571,9 +612,9 @@ class Service:
             "is_game": True,
             "is_owned": bool(info.get("is_owned")),
             "has_achievements": False,
-            "base": {"groupid": 0, "name": "本体", "dlc_appid": 0, "total": 0, "completed": 0, "percent": 0.0},
+            "base": {"groupid": 0, "name": "本体", "dlc_appid": 0, "total": 0, "completed": 0, "percent": 0.0, "full_time": 0},
             "dlc_groups": [],
-            "overall": {"total": 0, "completed": 0, "percent": 0.0},
+            "overall": {"total": 0, "completed": 0, "percent": 0.0, "full_time": 0},
             "status": "ok",
             "errors": [],
             "warnings": [],

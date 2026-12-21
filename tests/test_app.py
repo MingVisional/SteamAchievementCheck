@@ -263,7 +263,10 @@ class AppTests(unittest.TestCase):
             self.assertEqual(status, 200, raw)
             detail = json.loads(raw)
             self.assertEqual(detail["status"], "ok")
-            self.assertEqual(detail["overall"], {"total": 2, "completed": 2, "percent": 100.0})
+            self.assertEqual(
+                detail["overall"],
+                {"total": 2, "completed": 2, "percent": 100.0, "full_time": 0},
+            )
             self.assertEqual(detail["dlc_groups"][0]["ownership"]["status"], "played")
 
             status, raw = self.request("GET", "/api/game/40")

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 import app
-from config import SNAPSHOT_TTL_SECONDS, load_state, save_state
+from config import SNAPSHOT_TTL_SECONDS, SNAPSHOT_VERSION, load_state, save_state
 from tests.test_service import FakeClient, ach, make_local as make_local_data, make_meta, raw_group
 
 ME = "76561198000000000"
@@ -149,33 +149,47 @@ class SnapshotTests(unittest.TestCase):
             detail = restarted.get_game_detail(ME, 10, force=False)
             self.assertEqual(detail["base"]["completed"], 1)
             self.assertEqual(detail["base"]["total"], 1)
-            self.assertEqual(detail["overall"], {"total": 2, "completed": 1, "percent": 50.0})
+            self.assertEqual(
+                detail["overall"],
+                {"total": 2, "completed": 1, "percent": 50.0, "full_time": 0},
+            )
             self.assertFalse((self.base / "cache").exists())
 
-    def test_missing_details_are_not_saved_until_all_fetched(self):
+    def test_incomplete_refresh_saves_error_placeholders_and_retry_updates_snapshot(self):
         local = make_local()
         state = self.make_state(local)
         fake_client = make_client()
         with mock.patch("app.SteamClient", return_value=fake_client):
             listed = state.get_games(ME)
-            first_appid = listed["games"][0]["appid"]
-            state.get_game_detail(ME, first_appid)
-            incomplete = state.complete_snapshot(ME)
-            self.assertFalse(incomplete["saved"])
-            self.assertEqual(incomplete["missing"], 3)
-            disk_state = load_state(self.config_path)
-            self.assertIsNone(disk_state["snapshot"])
-            self.assertEqual(disk_state["updated_at"], 0)
-
-            for game in listed["games"][1:]:
-                state.get_game_detail(ME, game["appid"])
+            appids = [game["appid"] for game in listed["games"]]
+            state.get_game_detail(ME, appids[0])
             completed = state.complete_snapshot(ME)
             self.assertTrue(completed["saved"])
+            self.assertEqual(completed["incomplete"], 3)
             self.assertEqual(completed["count"], 4)
+            saved_timestamp = completed["updated_at"]
+
+            disk_state = load_state(self.config_path)
+            saved_games = {game["appid"]: game for game in disk_state["snapshot"]["games"]}
+            self.assertEqual(saved_games[appids[0]]["detail"]["status"], "ok")
+            for appid in appids[1:]:
+                self.assertEqual(saved_games[appid]["detail"]["status"], "error")
+                self.assertTrue(saved_games[appid]["detail"]["errors"])
+
+            fresh = state.get_games(ME, force=False)
+            self.assertTrue(fresh["from_snapshot"])
+            error_detail = state.get_game_detail(ME, appids[1], force=False)
+            self.assertEqual(error_detail["status"], "error")
+
+            retried = state.get_game_detail(ME, appids[1], force=True)
+            self.assertEqual(retried["status"], "ok")
+            disk_state = load_state(self.config_path)
+            self.assertEqual(disk_state["updated_at"], saved_timestamp)
+            saved_games = {game["appid"]: game for game in disk_state["snapshot"]["games"]}
+            self.assertEqual(saved_games[appids[1]]["detail"]["status"], "ok")
 
         second = state.complete_snapshot(ME)
         self.assertFalse(second["saved"])
-        self.assertEqual(second["missing"], 0)
         self.assertEqual(second["reason"], "没有进行中的更新")
 
     def test_expired_snapshot_reloads_from_steam(self):
@@ -206,6 +220,7 @@ class SnapshotTests(unittest.TestCase):
         local = make_local()
         state = self.make_state(local)
         state.snapshot = {
+            "version": SNAPSHOT_VERSION,
             "steamid": ME,
             "language": "schinese",
             "games": [],
@@ -218,6 +233,9 @@ class SnapshotTests(unittest.TestCase):
         state.updated_at = int(time.time())
         self.assertFalse(state._snapshot_fresh(OTHER))
         state.config["language"] = "english"
+        self.assertFalse(state._snapshot_fresh(ME))
+        state.config["language"] = "schinese"
+        state.snapshot["version"] = 1
         self.assertFalse(state._snapshot_fresh(ME))
 
     def test_manual_force_refresh_bypasses_fresh_snapshot_and_updates_timestamp(self):
