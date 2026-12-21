@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Steam 成就检查</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">SA</div>
+        <div>
+          <h1>Steam 成就检查</h1>
+          <p class="subtitle">查看本体与 DLC 成就完成度，支持家庭库游戏的本机发现</p>
+        </div>
+      </div>
+      <div id="configChip" class="config-chip">尚未配置</div>
+    </header>
+
+    <section class="config-card">
+      <div class="config-head">
+        <h2>连接配置</h2>
+        <span class="hint">API Key、SteamID 与游戏数据统一保存在本机 config.local.json（已加入 .gitignore）</span>
+      </div>
+      <form id="configForm" class="config-form" autocomplete="off">
+        <div class="field">
+          <label for="apiKeyInput">Steam Web API Key</label>
+          <div class="input-row">
+            <input id="apiKeyInput" type="password" placeholder="输入 Steam Web API Key" spellcheck="false" autocomplete="new-password">
+            <button type="button" id="toggleKeyBtn" class="btn ghost small">显示</button>
+          </div>
+          <div class="field-hint">还没有 Key？<a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer">前往 Steam 申请</a></div>
+        </div>
+        <div class="field">
+          <label for="steamidInput">SteamID64 或个人资料链接</label>
+          <input id="steamidInput" type="text" placeholder="7656119… 或 https://steamcommunity.com/id/xxx" spellcheck="false" autocomplete="off">
+          <div class="field-hint">
+            <span id="detectedHint"></span>
+            <button type="button" id="fillDetectedBtn" class="link-btn" hidden>填入本机 SteamID</button>
+          </div>
+        </div>
+        <div class="config-actions">
+          <button type="submit" id="saveBtn" class="btn primary">保存并连接</button>
+          <div id="configMsg" class="config-msg" role="status"></div>
+        </div>
+      </form>
+      <div class="config-notes">
+        <span id="localSteamNote" class="note">正在检测本机 Steam…</span>
+        <span class="note">需在 Steam 隐私设置中将“游戏详情”设为公开</span>
+        <span class="note">删除 config.local.json 不影响运行，会进入初始配置</span>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <button id="refreshBtn" class="btn ghost" type="button" title="忽略本地存档，重新从 Steam 获取全部数据">手动更新</button>
+        <span id="lastUpdated" class="last-updated">上次更新：暂无</span>
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="搜索游戏名或 AppID" autocomplete="off">
+        </div>
+        <label class="checkbox-label"><input type="checkbox" id="hideNoAch"> 隐藏无成就游戏</label>
+      </div>
+      <div class="toolbar-right">
+        <span id="loadStatus" class="status-text">等待配置…</span>
+        <button id="retryFailedBtn" class="btn ghost small" type="button" hidden>重试失败项</button>
+      </div>
+    </section>
+
+    <div id="warningBox" class="warning-box" hidden></div>
+
+    <div class="summary-bar">
+      <div class="summary-item">
+        <span class="summary-label">显示游戏</span>
+        <span id="summaryGames" class="summary-value">0</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label" title="本体与全部 DLC 成就均已完成">全成就游戏</span>
+        <span id="summaryFull" class="summary-value">0</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label" title="本体成就全部完成，不要求 DLC 成就">本体全成就</span>
+        <span id="summaryBaseFull" class="summary-value">0</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">已统计成就</span>
+        <span id="summaryAch" class="summary-value">—</span>
+      </div>
+      <div class="summary-item summary-progress">
+        <div class="progress-track">
+          <div id="summaryProgress" class="progress-fill" style="width:0%"></div>
+        </div>
+        <span id="summaryPercent" class="summary-value">—</span>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="games-table" id="gamesTable">
+        <thead>
+          <tr>
+            <th class="col-cover">封面</th>
+            <th class="col-name"><button type="button" class="sort-btn" data-sort="name">游戏 <span class="sort-arrow"></span></button></th>
+            <th class="col-time"><button type="button" class="sort-btn" data-sort="playtime">游玩时长 <span class="sort-arrow"></span></button></th>
+            <th class="col-count"><button type="button" class="sort-btn" data-sort="overall_completed" title="本体与所有 DLC 的已完成成就总数">完成总数 <span class="sort-arrow"></span></button></th>
+            <th class="col-rate"><button type="button" class="sort-btn" data-sort="overall_percent" title="本体与所有 DLC 全部成就的完成率">总完成率 <span class="sort-arrow"></span></button></th>
+            <th class="col-achievements">成就完成情况（本体 / DLC）</th>
+          </tr>
+        </thead>
+        <tbody id="gamesBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty-state" hidden></div>
+    </div>
+
+    <footer class="footer">
+      数据来自 Steam Web API 与本地 Steam 文件，仅供个人查看；成就与 DLC 分组以 Steam 返回为准。
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
